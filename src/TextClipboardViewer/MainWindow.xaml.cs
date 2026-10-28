@@ -42,10 +42,7 @@ public partial class MainWindow : Window
             _settings.Language =
                 System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja" ? "ja" : "en";
         }
-        Left = _settings.WindowLeft;
-        Top = _settings.WindowTop;
-        Width = _settings.WindowWidth;
-        Height = _settings.WindowHeight;
+        // 位置・サイズの復元は OnSourceInitialized で物理pxで行う(DPI確定後・画面外補正つき)
         // 保存はデバウンス(スライダードラッグ中の連続書き込みを避ける)。見た目の反映は即時
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _saveTimer.Tick += (_, _) =>
@@ -70,24 +67,50 @@ public partial class MainWindow : Window
         SystemEvents.SessionSwitch += OnSessionSwitch;
 
         ApplySettings();
-        // これ以降の移動・リサイズはユーザー操作なので保存対象にする(復元中の再保存は防ぐ)
-        _boundsRestored = true;
     }
 
-    protected override void OnLocationChanged(EventArgs e)
+    /// <summary>保存されたWPF(DIP)位置/サイズを、画面外補正しつつ復元する。</summary>
+    private void RestoreSavedBounds()
     {
-        base.OnLocationChanged(e);
-        if (!_boundsRestored) return;
+        var src = PresentationSource.FromVisual(this);
+        if (src?.CompositionTarget is null) return;
+        // モニタ作業領域は物理px。WPFのLeft/Top(DIP)と同じ空間へ換算して画面外判定する
+        var toDip = src.CompositionTarget.TransformFromDevice;
+        PixelRect ToDip(System.Drawing.Rectangle r)
+        {
+            var tl = toDip.Transform(new Point(r.Left, r.Top));
+            var br = toDip.Transform(new Point(r.Right, r.Bottom));
+            return new PixelRect((int)Math.Round(tl.X), (int)Math.Round(tl.Y),
+                (int)Math.Round(br.X - tl.X), (int)Math.Round(br.Y - tl.Y));
+        }
+        var screens = System.Windows.Forms.Screen.AllScreens;
+        var workAreas = screens.Select(s => ToDip(s.WorkingArea)).ToList();
+        var primary = ToDip((System.Windows.Forms.Screen.PrimaryScreen ?? screens[0]).WorkingArea);
+        var saved = new PixelRect(
+            (int)Math.Round(_settings.WindowLeft), (int)Math.Round(_settings.WindowTop),
+            (int)Math.Round(_settings.WindowWidth), (int)Math.Round(_settings.WindowHeight));
+        var b = EnsureVisibleBounds(saved, workAreas, primary);
+        Left = b.Left;
+        Top = b.Top;
+        Width = b.Width;
+        Height = b.Height;
+    }
+
+    /// <summary>現在のウィンドウ位置/サイズをWPF(DIP)で保存する(デバウンス保存に乗る)。</summary>
+    private void SaveBounds()
+    {
+        if (double.IsNaN(Left) || double.IsNaN(Top)) return;
         _settings.WindowLeft = Left;
         _settings.WindowTop = Top;
-    }
-
-    protected override void OnRenderSizeChanged(SizeChangedInfo info)
-    {
-        base.OnRenderSizeChanged(info);
-        if (!_boundsRestored) return;
         _settings.WindowWidth = Width;
         _settings.WindowHeight = Height;
+    }
+
+    /// <summary>移動/リサイズ操作の完了時だけ保存する。DPI遷移中の過渡値は拾わない。</summary>
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_EXITSIZEMOVE && _boundsRestored) SaveBounds();
+        return IntPtr.Zero;
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
@@ -145,6 +168,7 @@ public partial class MainWindow : Window
     private const uint SWP_NOSIZE = 0x1;
     private const uint SWP_NOMOVE = 0x2;
     private const uint SWP_NOACTIVATE = 0x10;
+    private const int WM_EXITSIZEMOVE = 0x0232;
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
@@ -158,6 +182,49 @@ public partial class MainWindow : Window
 
     /// <summary>OSの最前面フラグ(WS_EX_TOPMOST)が失われているときだけ再アサートすべき。</summary>
     public static bool ShouldReassertTopmost(long exStyle) => (exStyle & WS_EX_TOPMOST) == 0;
+
+    /// <summary>整数の矩形(位置とサイズ)。単位は呼び出し側に依存する(本アプリではWPFのDIP)。</summary>
+    public readonly record struct PixelRect(int Left, int Top, int Width, int Height);
+
+    /// <summary>
+    /// 保存位置が接続中モニタの作業領域に十分重なるか判定し、重ならなければ主モニタ内へ戻す。
+    /// 「第2モニター接続時は同じ位置」を満たしつつ、保存位置が画面外になった場合に見えなくなるのを防ぐ。
+    /// </summary>
+    public static PixelRect EnsureVisibleBounds(
+        PixelRect saved, IReadOnlyList<PixelRect> workAreas, PixelRect primaryWorkArea)
+    {
+        long area = (long)saved.Width * saved.Height;
+        if (area > 0)
+        {
+            long maxVisible = 0;
+            foreach (var wa in workAreas)
+            {
+                long v = IntersectionArea(saved, wa);
+                if (v > maxVisible) maxVisible = v;
+            }
+            // 面積の半分以上が見えていれば、その位置(第2モニタ含む)をそのまま使う
+            if (maxVisible * 2 >= area) return saved;
+        }
+
+        // フォールバック: 主モニタの作業領域に収めて、左上から少し内側に置く
+        int w = Math.Min(saved.Width <= 0 ? 320 : saved.Width, primaryWorkArea.Width);
+        int h = Math.Min(saved.Height <= 0 ? 180 : saved.Height, primaryWorkArea.Height);
+        int left = Math.Clamp(primaryWorkArea.Left + 100,
+            primaryWorkArea.Left, primaryWorkArea.Left + primaryWorkArea.Width - w);
+        int top = Math.Clamp(primaryWorkArea.Top + 100,
+            primaryWorkArea.Top, primaryWorkArea.Top + primaryWorkArea.Height - h);
+        return new PixelRect(left, top, w, h);
+    }
+
+    private static long IntersectionArea(PixelRect a, PixelRect b)
+    {
+        int x1 = Math.Max(a.Left, b.Left);
+        int y1 = Math.Max(a.Top, b.Top);
+        int x2 = Math.Min(a.Left + a.Width, b.Left + b.Width);
+        int y2 = Math.Min(a.Top + a.Height, b.Top + b.Height);
+        if (x2 <= x1 || y2 <= y1) return 0;
+        return (long)(x2 - x1) * (y2 - y1);
+    }
 
     /// <summary>WS_EX_TRANSPARENT を付け外ししてマウス操作の透過を切り替える。</summary>
     private void ApplyClickThrough(bool enabled)
@@ -176,6 +243,8 @@ public partial class MainWindow : Window
         if (e.ButtonState == MouseButtonState.Pressed && !IsOnInteractiveElement(e.OriginalSource))
         {
             DragMove();
+            // WindowChromeリサイズはWM_EXITSIZEMOVEで保存されるが、ドラッグ移動はここでも保存しておく
+            if (_boundsRestored) SaveBounds();
         }
     }
 
@@ -246,9 +315,14 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        // HWND/DPIが確定したこの時点で物理pxで位置を復元する
+        RestoreSavedBounds();
+        ((HwndSource?)PresentationSource.FromVisual(this))?.AddHook(WndProc);
         _monitor.TextCopied += text => ClipText.Text = text;
         _monitor.Start(this);
         ApplyClickThrough(_settings.ClickThrough);
+        // これ以降の移動/リサイズ完了はユーザー操作として保存対象にする
+        _boundsRestored = true;
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -264,10 +338,7 @@ public partial class MainWindow : Window
         _topmostTimer.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
-        _settings.WindowLeft = Left;
-        _settings.WindowTop = Top;
-        _settings.WindowWidth = Width;
-        _settings.WindowHeight = Height;
+        SaveBounds();
         _settingsService.Save(_settings);
         _monitor.Dispose();
         base.OnClosing(e);
