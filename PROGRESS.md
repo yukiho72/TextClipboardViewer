@@ -4,14 +4,14 @@
 
 ## 現在の状態
 
-- 公開リポジトリ: https://github.com/yukiho72/TextClipboardViewer （最新リリース v1.0.7）
+- 公開リポジトリ: https://github.com/yukiho72/TextClipboardViewer （最新リリース v1.0.8）
 - .NET 10 / WPF。テスト 18 件すべてパス。
-- 作業中: 「表示中のテキストでクリップボードを更新」機能をブランチ `feature/rewrite-clipboard` で実装済み（本体・トレイ／ウィンドウ右クリック両メニュー・日英文言・README追記）。**未マージ・未リリース**。
+- 「表示中のテキストでクリップボードを更新」機能はマージ・リリース済み。ユーザーによる動作確認済み。
+- 作業中のブランチなし（`main` はクリーン）。次の要望待ち。
 
 ## 次にやること
 
-- [ ] ユーザー承認後、`feature/rewrite-clipboard` を `main` にマージ・push
-- [ ] `scripts/release.ps1` で Release v1.0.8 を作成（公開操作のため明示承認が必要）
+- [ ] （なし。次の要望が決まったら記入）
 
 ## 未解決の問題・ブロッカー
 
