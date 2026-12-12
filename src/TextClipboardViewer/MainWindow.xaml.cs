@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _saveTimer;
     private readonly DispatcherTimer _topmostTimer;
     private bool _boundsRestored;
+    /// <summary>コピーで実際に受け取った最新テキスト(プレースホルダーは含まない)。</summary>
+    private string? _lastCopiedText;
 
     /// <summary>トレイの「終了」からのみ true にする。false の間は Close が非表示になる。</summary>
     internal bool AllowClose { get; set; }
@@ -294,6 +296,21 @@ public partial class MainWindow : Window
         ClipboardMonitor.TryWrite(text);
     }
 
+    /// <summary>
+    /// 表示中のテキストでクリップボードを上書きする。
+    /// クリップボードの実体がテキスト以外・空・遅延レンダリングで消えても、
+    /// 見えているテキストをプレーンテキストとして確定し直し、貼り付け可能にする。
+    /// </summary>
+    internal void RewriteClipboard()
+    {
+        if (!string.IsNullOrEmpty(_lastCopiedText))
+        {
+            ClipboardMonitor.TryWrite(_lastCopiedText);
+        }
+    }
+
+    private void OnRewriteClick(object sender, RoutedEventArgs e) => RewriteClipboard();
+
     private void OnSettingsClick(object sender, RoutedEventArgs e)
     {
         if (_settingsWindow is { IsLoaded: true })
@@ -318,7 +335,11 @@ public partial class MainWindow : Window
         // HWND/DPIが確定したこの時点で物理pxで位置を復元する
         RestoreSavedBounds();
         ((HwndSource?)PresentationSource.FromVisual(this))?.AddHook(WndProc);
-        _monitor.TextCopied += text => ClipText.Text = text;
+        _monitor.TextCopied += text =>
+        {
+            ClipText.Text = text;
+            _lastCopiedText = text;
+        };
         _monitor.Start(this);
         ApplyClickThrough(_settings.ClickThrough);
         // これ以降の移動/リサイズ完了はユーザー操作として保存対象にする

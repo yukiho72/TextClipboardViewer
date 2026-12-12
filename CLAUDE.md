@@ -1,6 +1,10 @@
+@PROGRESS.md
+
 # TextClipboardViewer
 
 クリップボードのテキストを、枠なし・最前面の浮遊ウィンドウに表示する Windows 常駐アプリ（C# / WPF）。
+
+現在の状態・次の作業は PROGRESS.md、調査結果や過去の失敗は KNOWLEDGE.md を参照。
 
 ## ビルドとテスト
 

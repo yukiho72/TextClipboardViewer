@@ -29,4 +29,5 @@
     <sys:String x:Key="Tray_Clear">Clear clipboard</sys:String>
     <sys:String x:Key="Tray_TestWrite">Test write</sys:String>
     <sys:String x:Key="Common_TestText">TextClipboardViewer is visible</sys:String>
+    <sys:String x:Key="Common_RewriteClipboard">Update clipboard with this text</sys:String>
 </ResourceDictionary>

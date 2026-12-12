@@ -37,6 +37,8 @@
     <Border x:Name="RootBorder" CornerRadius="8" PreviewMouseLeftButtonDown="OnBorderMouseDown">
         <Border.ContextMenu>
             <ContextMenu>
+                <MenuItem Header="{DynamicResource Common_RewriteClipboard}" Click="OnRewriteClick"/>
+                <Separator/>
                 <MenuItem Header="{DynamicResource Main_Ctx_Hide}" Click="OnHideClick"/>
                 <Separator/>
                 <MenuItem Header="{DynamicResource Main_Ctx_Exit}" Click="OnExitClick"/>

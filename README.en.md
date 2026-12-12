@@ -26,6 +26,7 @@ Get a zip from the [Releases](https://github.com/yukiho72/TextClipboardViewer/re
 - Settings auto-saved to `%APPDATA%\TextClipboardViewer\settings.json`
 - Runs in the system tray. Right-click menu: show/hide, clear clipboard, test write, toggle click-through, exit. Double-clicking the tray icon also clears the clipboard
 - Test write (writes a fixed string plus the current time to the clipboard). Confirms whether the window is showing and where it is, even in click-through mode with a transparent background
+- Update the clipboard with the shown text (tray / window right-click menu). When the clipboard has become non-text (e.g. an image) and won't paste, re-insert the shown text as plain text so it can be pasted
 
 ## Build and run from source
 
