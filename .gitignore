@@ -485,3 +485,8 @@ $RECYCLE.BIN/
 
 # 設計ドキュメント(ローカル専用・公開しない)
 /docs/
+
+# 開発メモ(ローカル専用・公開しない)
+/CLAUDE.md
+/PROGRESS.md
+/KNOWLEDGE.md
